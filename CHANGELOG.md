@@ -2,6 +2,12 @@
 
 What changed in each version of vfs, newest first. Older versions are listed on the [releases page](https://github.com/TrNgTien/vfs/releases).
 
+## Unreleased
+
+### Fixed
+
+- In a git repository, vfs now skips files and folders that git ignores, such as virtual environments and worktrees in `.claude/worktrees`. Before, suggestions could point to a copy of a file from another branch. To search an ignored folder, pass it as the path. This needs `git` to be installed; without it, vfs works as before.
+
 ## 1.4.1 - 2026-12-30
 
 ### Fixed

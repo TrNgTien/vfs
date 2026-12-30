@@ -133,6 +133,8 @@ Use Grep/Read directly when:
 
 vfs automatically skips protobuf-generated files (`*.pb.go`, `*_pb2.py`, `*_pb.js`, `*_pb.ts`, `*.pb.dart`, `*_pb.rb`, etc.), other common generated patterns (`.g.dart`, `.generated.cs`, `.freezed.dart`), and Solidity test/script files (`*.t.sol`, `*.s.sol` from Foundry). They will not appear in search results.
 
+In a git repository, vfs also skips everything git ignores, such as virtual environments and local worktrees. To search an ignored folder, pass it as the path.
+
 If you encounter a generated file through Grep or Read, **do not modify it** — find and edit the source (`.proto`, codegen config) instead.
 
 ## When to Use vfs + Grep Together

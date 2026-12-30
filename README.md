@@ -150,6 +150,8 @@ vfs . -f auth --no-index     # Parse everything again, no suggestions
 
 A listing shows exported symbols. A filtered search also finds non-exported functions, types, methods and constants in Go, JS/TS and Python (in the last two, only `UPPER_CASE` constants), listed after the exported ones.
 
+In a git repository, files and folders that git ignores are skipped. To search one of them, pass it as the path: `vfs ./generated`.
+
 When nothing matches, vfs lists up to 10 related symbols under a `# no exact match` heading:
 
 ```
