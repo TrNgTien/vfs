@@ -5,7 +5,9 @@ import (
 	"fmt"
 	"io/fs"
 	"os"
+	"os/exec"
 	"path/filepath"
+	"strings"
 
 	"github.com/TrNgTien/vfs/internal/parser/sig"
 )
@@ -73,28 +75,51 @@ var WarnFunc = func(path string, err error) {
 	fmt.Fprintf(os.Stderr, "vfs: warning: %s: %v (skipped)\n", path, err)
 }
 
-// WalkSources calls fn for every parseable source file under root, in lexical
-// order, with its path relative to root.
+// gitIgnored returns the files and folders below root that git ignores, as
+// slash-separated paths relative to root. It returns nil when root is not in a
+// git repository, when git is not installed, and when root itself is ignored:
+// then the caller asked for that folder.
+func gitIgnored(root string) map[string]bool {
+	// core.fsmonitor can name a program to run: never take it from the repository.
+	out, err := exec.Command("git", "-c", "core.fsmonitor=false", "-C", root, "ls-files",
+		"--others", "--ignored", "--exclude-standard", "--directory", "-z").Output()
+	if err != nil {
+		return nil
+	}
+	ignored := map[string]bool{}
+	for _, p := range strings.Split(string(out), "\x00") {
+		if p == "./" {
+			return nil
+		}
+		ignored[strings.TrimSuffix(p, "/")] = true
+	}
+	return ignored
+}
+
+// WalkSources calls fn for every parseable source file under root that git does
+// not ignore, in lexical order, with its path relative to root.
 func WalkSources(root string, fn func(path, rel string, d fs.DirEntry, ext *Extractor)) error {
+	ignored := gitIgnored(root)
 	return filepath.WalkDir(root, func(path string, d fs.DirEntry, err error) error {
 		if err != nil {
 			WarnFunc(path, err)
 			return nil
 		}
 
+		rel, _ := filepath.Rel(root, path)
+		skip := ignored[filepath.ToSlash(rel)]
 		if d.IsDir() {
-			if skipDirs[d.Name()] {
+			if skip || skipDirs[d.Name()] {
 				return filepath.SkipDir
 			}
 			return nil
 		}
 
 		ext := FindExtractor(d.Name())
-		if ext == nil {
+		if skip || ext == nil {
 			return nil
 		}
 
-		rel, _ := filepath.Rel(root, path)
 		if rel == "" {
 			rel = path
 		}
