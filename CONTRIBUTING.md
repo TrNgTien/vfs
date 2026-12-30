@@ -32,7 +32,7 @@ We are always looking to improve `vfs`! If you have an idea for a new feature or
 ### Contribute Code
 
 1. Fork the repo and create your branch from `main`.
-2. Ensure you have Go 1.24+ and a C compiler installed.
+2. Ensure you have Go 1.25+ and a C compiler installed.
 3. Run `make test` (or `go test ./...`) to ensure everything is working.
 4. Make your changes.
 5. If you add a new language, update `AGENTS.md` and `README.md` supported languages tables.

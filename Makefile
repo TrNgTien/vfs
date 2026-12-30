@@ -21,14 +21,14 @@ HOST_OS := $(shell go env GOOS)
 preflight:
 	@command -v go >/dev/null 2>&1 || { \
 		echo "error: go is not installed or not on PATH"; \
-		echo "  install Go 1.24+ from https://go.dev/dl/"; \
+		echo "  install Go 1.25+ from https://go.dev/dl/"; \
 		exit 1; \
 	}
 	@GO_VER=$$(go version | grep -oE 'go[0-9]+\.[0-9]+' | head -1 | sed 's/go//'); \
 	MAJOR=$$(echo "$$GO_VER" | cut -d. -f1); \
 	MINOR=$$(echo "$$GO_VER" | cut -d. -f2); \
-	if [ "$$MAJOR" -lt 1 ] || { [ "$$MAJOR" -eq 1 ] && [ "$$MINOR" -lt 24 ]; }; then \
-		echo "error: Go 1.24+ required (found go$$GO_VER)"; \
+	if [ "$$MAJOR" -lt 1 ] || { [ "$$MAJOR" -eq 1 ] && [ "$$MINOR" -lt 25 ]; }; then \
+		echo "error: Go 1.25+ required (found go$$GO_VER)"; \
 		exit 1; \
 	fi
 	@if [ "$$(go env CGO_ENABLED)" != "1" ]; then \
@@ -86,7 +86,7 @@ build-windows: preflight-cross-windows
 preflight-cross-windows:
 	@command -v go >/dev/null 2>&1 || { \
 		echo "error: go is not installed or not on PATH"; \
-		echo "  install Go 1.24+ from https://go.dev/dl/"; \
+		echo "  install Go 1.25+ from https://go.dev/dl/"; \
 		exit 1; \
 	}
 	@command -v x86_64-w64-mingw32-gcc >/dev/null 2>&1 || { \

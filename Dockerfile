@@ -1,5 +1,5 @@
 # Build stage: CGO_ENABLED=1 required for tree-sitter C bindings
-FROM golang:1.24-bookworm AS builder
+FROM golang:1.25-bookworm AS builder
 
 WORKDIR /src
 COPY go.mod go.sum ./

@@ -23,10 +23,11 @@ func language() *tree_sitter.Language {
 	return pyLang
 }
 
-// ExtractExportedFuncs parses a Python source file and returns signatures of
-// top-level public functions, classes, and module-level UPPER_CASE constants.
-// Private names (leading underscore) are skipped.
-func ExtractExportedFuncs(filePath string, src []byte) ([]sig.Sig, error) {
+// ExtractSymbols parses a Python source file and returns signatures of
+// top-level functions, classes, and module-level UPPER_CASE constants, plus
+// the methods of top-level classes. Methods and private names (leading
+// underscore) are marked SearchOnly.
+func ExtractSymbols(filePath string, src []byte) ([]sig.Sig, error) {
 	parser := tree_sitter.NewParser()
 	defer parser.Close()
 
@@ -56,28 +57,84 @@ func ExtractExportedFuncs(filePath string, src []byte) ([]sig.Sig, error) {
 }
 
 func extractTopLevel(node *tree_sitter.Node, src []byte) []sig.Sig {
-	line := int(node.StartPosition().Row) + 1
-
 	switch node.Kind() {
-	case "function_definition":
-		if text := formatFuncDef(node, src, ""); text != "" {
-			return []sig.Sig{{Line: line, Text: text}}
-		}
-	case "class_definition":
-		if text := formatClassDef(node, src, ""); text != "" {
-			return []sig.Sig{{Line: line, Text: text}}
-		}
+	case "function_definition", "class_definition":
+		return extractDefinition(node, node, src, "")
 	case "decorated_definition":
-		return extractDecorated(node, src)
+		return extractDecorated(node, src, "")
 	case "expression_statement":
-		if text := extractConstAssignment(node, src); text != "" {
-			return []sig.Sig{{Line: line, Text: text}}
+		if name, text := extractConstAssignment(node, src); text != "" {
+			return []sig.Sig{{
+				Line: int(node.StartPosition().Row) + 1, Text: text, Name: name,
+				SearchOnly: strings.HasPrefix(name, "_"),
+			}}
 		}
 	}
 	return nil
 }
 
-func formatFuncDef(node *tree_sitter.Node, src []byte, prefix string) string {
+// extractDefinition returns the signature of a function or class, followed by
+// the methods of a class. outer is the node whose line is reported: the
+// decorated definition when there are decorators, def itself otherwise.
+// owner is the enclosing class name, empty at module level.
+func extractDefinition(def, outer *tree_sitter.Node, src []byte, owner string) []sig.Sig {
+	nameNode := def.ChildByFieldName("name")
+	if nameNode == nil {
+		return nil
+	}
+	name := nameNode.Utf8Text(src)
+	s := sig.Sig{
+		Line:       int(outer.StartPosition().Row) + 1,
+		Name:       name,
+		Doc:        docstring(def, src),
+		SearchOnly: owner != "" || strings.HasPrefix(name, "_"),
+	}
+	if def.Kind() == "function_definition" {
+		s.Text = formatFuncDef(def, src, owner)
+		return []sig.Sig{s}
+	}
+
+	s.Text = formatClassDef(def, src)
+	sigs := []sig.Sig{s}
+	body := def.ChildByFieldName("body")
+	if owner != "" || body == nil {
+		return sigs
+	}
+	for i := uint(0); i < body.ChildCount(); i++ {
+		child := body.Child(i)
+		if child == nil {
+			continue
+		}
+		switch child.Kind() {
+		case "function_definition":
+			sigs = append(sigs, extractDefinition(child, child, src, name)...)
+		case "decorated_definition":
+			sigs = append(sigs, extractDecorated(child, src, name)...)
+		}
+	}
+	return sigs
+}
+
+// docstring returns the first line of the docstring of a function or class.
+func docstring(def *tree_sitter.Node, src []byte) string {
+	body := def.ChildByFieldName("body")
+	if body == nil || body.NamedChildCount() == 0 {
+		return ""
+	}
+	stmt := body.NamedChild(0)
+	if stmt == nil || stmt.Kind() != "expression_statement" || stmt.NamedChildCount() == 0 {
+		return ""
+	}
+	str := stmt.NamedChild(0)
+	if str == nil || str.Kind() != "string" {
+		return ""
+	}
+	text := strings.TrimSpace(strings.Trim(str.Utf8Text(src), "\"'rRuU"))
+	line, _, _ := strings.Cut(text, "\n")
+	return strings.TrimSpace(line)
+}
+
+func formatFuncDef(node *tree_sitter.Node, src []byte, owner string) string {
 	var name, params, returnType string
 
 	for i := uint(0); i < node.ChildCount(); i++ {
@@ -95,21 +152,19 @@ func formatFuncDef(node *tree_sitter.Node, src []byte, prefix string) string {
 		}
 	}
 
-	if name == "" || strings.HasPrefix(name, "_") {
-		return ""
-	}
-
 	// tree-sitter-python: "async def foo():" is parsed as a function_definition
 	// whose source text starts with "async". Check the raw text prefix.
 	fullText := node.Utf8Text(src)
 	isAsync := strings.HasPrefix(strings.TrimSpace(fullText), "async ")
 
 	var b strings.Builder
-	b.WriteString(prefix)
 	if isAsync {
 		b.WriteString("async ")
 	}
 	b.WriteString("def ")
+	if owner != "" {
+		b.WriteString(owner + ".")
+	}
 	b.WriteString(name)
 	b.WriteString(params)
 	if returnType != "" {
@@ -119,7 +174,7 @@ func formatFuncDef(node *tree_sitter.Node, src []byte, prefix string) string {
 	return b.String()
 }
 
-func formatClassDef(node *tree_sitter.Node, src []byte, prefix string) string {
+func formatClassDef(node *tree_sitter.Node, src []byte) string {
 	var name string
 	var argList string
 
@@ -136,12 +191,7 @@ func formatClassDef(node *tree_sitter.Node, src []byte, prefix string) string {
 		}
 	}
 
-	if name == "" || strings.HasPrefix(name, "_") {
-		return ""
-	}
-
 	var b strings.Builder
-	b.WriteString(prefix)
 	b.WriteString("class ")
 	b.WriteString(name)
 	if argList != "" {
@@ -150,9 +200,9 @@ func formatClassDef(node *tree_sitter.Node, src []byte, prefix string) string {
 	return b.String()
 }
 
-func extractDecorated(node *tree_sitter.Node, src []byte) []sig.Sig {
+func extractDecorated(node *tree_sitter.Node, src []byte, owner string) []sig.Sig {
 	var decorators []string
-	var innerSig string
+	var sigs []sig.Sig
 
 	for i := uint(0); i < node.ChildCount(); i++ {
 		child := node.Child(i)
@@ -162,29 +212,21 @@ func extractDecorated(node *tree_sitter.Node, src []byte) []sig.Sig {
 		switch child.Kind() {
 		case "decorator":
 			decorators = append(decorators, strings.TrimSpace(child.Utf8Text(src)))
-		case "function_definition":
-			innerSig = formatFuncDef(child, src, "")
-		case "class_definition":
-			innerSig = formatClassDef(child, src, "")
+		case "function_definition", "class_definition":
+			sigs = extractDefinition(child, node, src, owner)
 		}
 	}
 
-	if innerSig == "" {
-		return nil
+	if len(sigs) > 0 {
+		sigs[0].Text = strings.Join(decorators, " ") + " " + sigs[0].Text
 	}
-
-	line := int(node.StartPosition().Row) + 1
-	prefix := strings.Join(decorators, " ") + " "
-	return []sig.Sig{{Line: line, Text: prefix + innerSig}}
+	return sigs
 }
 
-func extractConstAssignment(node *tree_sitter.Node, src []byte) string {
+func extractConstAssignment(node *tree_sitter.Node, src []byte) (name, text string) {
 	for i := uint(0); i < node.ChildCount(); i++ {
 		child := node.Child(i)
-		if child == nil {
-			continue
-		}
-		if child.Kind() != "assignment" {
+		if child == nil || child.Kind() != "assignment" {
 			continue
 		}
 
@@ -193,13 +235,17 @@ func extractConstAssignment(node *tree_sitter.Node, src []byte) string {
 			continue
 		}
 		name := lhs.Utf8Text(src)
-		if !isUpperSnakeCase(name) || strings.HasPrefix(name, "_") {
+		if !isUpperSnakeCase(name) || strings.Trim(name, "_") == "" {
 			continue
 		}
+		if strings.HasPrefix(name, "_") {
+			// The value is left out on purpose: it may be long or sensitive.
+			return name, name + " = ..."
+		}
 
-		return strings.TrimSpace(child.Utf8Text(src))
+		return name, strings.TrimSpace(child.Utf8Text(src))
 	}
-	return ""
+	return "", ""
 }
 
 func isUpperSnakeCase(s string) bool {

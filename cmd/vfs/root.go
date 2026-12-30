@@ -34,13 +34,14 @@ func init() {
 	rootCmd.Flags().StringVarP(&filter, "filter", "f", "", "case-insensitive substring filter on output lines")
 	rootCmd.Flags().BoolVar(&showStats, "stats", false, "show token efficiency stats after output")
 	rootCmd.Flags().BoolVar(&noRecord, "no-record", false, "skip logging this invocation to history")
+	addNoIndexFlag(rootCmd)
 }
 
 func runRoot(cmd *cobra.Command, args []string) error {
 	start := time.Now()
-	filterLower := strings.ToLower(filter)
 
 	var allResults []parser.FileResult
+	var suggestDirs []string
 	for _, arg := range args {
 		info, err := os.Stat(arg)
 		if err != nil {
@@ -48,9 +49,12 @@ func runRoot(cmd *cobra.Command, args []string) error {
 		}
 
 		if info.IsDir() {
-			results, err := parser.ExtractFromDirDetailed(arg)
+			results, canSuggest, err := scanDir(arg)
 			if err != nil {
 				return fmt.Errorf("scanning %s: %w", arg, err)
+			}
+			if canSuggest {
+				suggestDirs = append(suggestDirs, arg)
 			}
 			allResults = append(allResults, results...)
 		} else {
@@ -71,30 +75,27 @@ func runRoot(cmd *cobra.Command, args []string) error {
 		}
 	}
 
-	var lines []string
-	for _, r := range allResults {
-		for _, s := range r.Sigs {
-			line := s.FormatLine(r.RelPath)
-			if filterLower != "" && !strings.Contains(strings.ToLower(line), filterLower) {
-				continue
-			}
-			lines = append(lines, line)
-		}
-	}
+	exported := parser.Exported(allResults)
+	lines := searchLines(allResults, filter)
 
 	for _, l := range lines {
 		fmt.Println(l)
+	}
+	if len(lines) == 0 && filter != "" {
+		for _, l := range suggestLines(suggestDirs, filter) {
+			fmt.Println(l)
+		}
 	}
 
 	elapsed := time.Since(start)
 
 	if showStats {
-		st := parser.ComputeStats(allResults)
+		st := parser.ComputeStats(exported)
 		printStats(st, len(lines), elapsed)
 	}
 
 	if !noRecord {
-		recordInvocation(args, allResults, lines, elapsed)
+		recordInvocation(args, exported, lines, elapsed)
 	}
 
 	return nil
@@ -155,32 +156,6 @@ func recordInvocationWithFilter(args []string, results []parser.FileResult, line
 
 func recordInvocation(args []string, results []parser.FileResult, lines []string, elapsed time.Duration) {
 	recordInvocationWithFilter(args, results, lines, elapsed, filter)
-}
-
-// formatSigLines formats FileResults into signature lines, used by MCP tools.
-func formatSigLines(results []parser.FileResult) []string {
-	var lines []string
-	for _, r := range results {
-		for _, s := range r.Sigs {
-			lines = append(lines, s.FormatLine(r.RelPath))
-		}
-	}
-	return lines
-}
-
-// filterSigLines applies a case-insensitive substring filter to lines.
-func filterSigLines(lines []string, pattern string) []string {
-	if pattern == "" {
-		return lines
-	}
-	lower := strings.ToLower(pattern)
-	var out []string
-	for _, l := range lines {
-		if strings.Contains(strings.ToLower(l), lower) {
-			out = append(out, l)
-		}
-	}
-	return out
 }
 
 // supportedLanguages returns a human-readable list of supported languages.

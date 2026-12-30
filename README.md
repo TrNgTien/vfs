@@ -10,11 +10,13 @@
 [![Release](https://img.shields.io/github/v/release/TrNgTien/vfs)](https://github.com/TrNgTien/vfs/releases)
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
 
-[Install](#installation) • [Quick Start](#quick-start) • [Commands](#commands) • [Setup for AI Tools](#setup-for-ai-tools) • [Supported Languages](#supported-languages) • [Security & Privacy](#security--privacy)
+[Install](#installation) • [Quick Start](#quick-start) • [Commands](#commands) • [Setup for AI Tools](#setup-for-ai-tools) • [Supported Languages](#supported-languages) • [Security & Privacy](#security--privacy) • [Changelog](CHANGELOG.md)
+
+> **New in 1.3.0:** a local index makes repeated searches fast, searches also find non-exported symbols, and vfs suggests related symbols when nothing matches. See the [changelog](CHANGELOG.md).
 
 ---
 
-vfs parses source files via AST and tree-sitter and returns only exported signatures -- a compact "table of contents" of any codebase. One command (or one MCP call) replaces grep-and-read-everything with exact `file:line` pointers. Single Go binary, zero network access, works with any AI tool.
+vfs parses source files via AST and tree-sitter and returns only exported signatures -- a compact "table of contents" of any codebase. One command (or one MCP call) replaces grep-and-read-everything with exact `file:line` pointers. Unchanged files are remembered in a small local index, so repeated searches are fast. Single Go binary, runs offline, works with any AI tool.
 
 ## What VFS Does
 
@@ -57,7 +59,7 @@ sudo mv vfs /usr/local/bin/
 
 ### Build from source (macOS / Linux / Windows)
 
-Requires **Go 1.24+** and a **C compiler** (tree-sitter C bindings):
+Requires **Go 1.25+** and a **C compiler** (tree-sitter C bindings):
 
 | OS                    | Command                                                                                                         |
 | --------------------- | --------------------------------------------------------------------------------------------------------------- |
@@ -143,6 +145,23 @@ vfs handler.go               # Single file
 vfs . -f auth                # Case-insensitive filter
 vfs . -f auth --stats        # + token savings report
 vfs . -f auth --no-record    # Skip history logging
+vfs . -f auth --no-index     # Parse everything again, no suggestions
+```
+
+A listing shows exported symbols. A filtered search also finds non-exported functions, types, methods and constants in Go, JS/TS and Python (in the last two, only `UPPER_CASE` constants), listed after the exported ones.
+
+When nothing matches, vfs lists up to 10 related symbols under a `# no exact match` heading:
+
+```
+vfs . -f createPdfInvoice
+# no exact match for "createPdfInvoice"; related symbols, best first:
+billing/invoice.go:98: type CreateInvoicePdfRequest struct { ... }
+```
+
+These are ranked by the words in names, signatures and doc comments. To also find names that share no words with your search, download the optional embedding model once (about 33 MB). It runs on your machine:
+
+```bash
+vfs model pull
 ```
 
 ### Benchmarks
@@ -183,6 +202,7 @@ MCP tools exposed: `search`, `extract`, `list_languages`.
 | `-f`, `--filter` | Case-insensitive substring filter on signature names   |
 | `--stats`        | Print token savings (raw vs vfs) to stderr             |
 | `--no-record`    | Skip logging this invocation to `~/.vfs/history.jsonl` |
+| `--no-index`     | Parse every file again; also turns off suggestions     |
 | `--version`      | Show version, commit, and build date                   |
 
 ## Examples
@@ -344,31 +364,33 @@ You: "Where is the login handler?"
 
 ## Security & Privacy
 
-vfs is local-only and offline.
+vfs runs locally, and your code never leaves your machine.
 
 | Property            | Detail                                                                                             |
 | ------------------- | -------------------------------------------------------------------------------------------------- |
-| Zero network access | All parsing is local. No outbound connections, ever                                                |
-| No secrets exposure | Does not read or store API keys, credentials, or environment variables                             |
+| Network access | None, except `vfs model pull`, which downloads the optional model from Hugging Face when you run it |
+| Secrets | Does not look for credentials or environment variables. Some signatures include a value, such as `API_KEY = "..."` in Python or a one-line `export const` in JS/TS. These are stored in the index as printed |
 | No data collection  | No telemetry, no analytics, no tracking                                                            |
-| No code storage     | Source is parsed in memory and discarded. Only `~/.vfs/history.jsonl` (scan statistics) is written |
+| Code storage | Source files are not stored. The signatures vfs prints and the first line of doc comments are kept in `~/.vfs/index`, readable only by your user. Use `--no-index` to avoid it, or delete the folder at any time |
 
 ## Configuration
 
-There is no config file -- vfs is zero-config. The only state it keeps is scan history for stats and the dashboard:
+There is no config file -- vfs is zero-config. It keeps this state:
 
 | File                   | Purpose                                                       |
 | ---------------------- | ------------------------------------------------------------- |
 | `~/.vfs/history.jsonl` | One line per invocation (paths, filter, bytes, tokens saved)  |
 | `~/.vfs/vfs.state`     | Running server PID + endpoints (used by `up`/`down`/`status`) |
+| `~/.vfs/index/`        | One database of symbols per repository, updated on each search |
+| `~/.vfs/models/`       | The optional embedding model                                  |
 
-Clear it anytime with `vfs stats --reset`.
+Clear the history with `vfs stats --reset`. The index and models folders can be deleted at any time; the index is built again on the next search. In Docker, mount a volume on `/root/.vfs` to keep them.
 
 ## Contributing
 
 Contributions welcome! See [CONTRIBUTING.md](CONTRIBUTING.md) for guidelines. When you add a language, update the supported-languages tables in `AGENTS.md` and `README.md`.
 
-Releases are automated via [`.github/workflows/release.yml`](.github/workflows/release.yml) -- see [`scripts/release.sh`](scripts/release.sh).
+Add user-visible changes to [CHANGELOG.md](CHANGELOG.md): the entry for a version becomes its release notes. Releases are automated via [`.github/workflows/release.yml`](.github/workflows/release.yml) -- see [`scripts/release.sh`](scripts/release.sh).
 
 ## Used By
 
