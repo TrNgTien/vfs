@@ -8,7 +8,7 @@ permissions:
   contents: write
 
 env:
-  GO_VERSION: "1.24"
+  GO_VERSION: "1.25"
 
 jobs:
   build:
@@ -91,15 +91,18 @@ jobs:
       - name: Generate changelog
         run: |
           TAG="${GITHUB_REF_NAME}"
-          PREV_TAG="$(git tag --sort=-version:refname | head -1 || true)"
-          if [ -n "$PREV_TAG" ]; then
-            echo "Generating changelog from ${PREV_TAG} to HEAD"
-            COMMITS="$(git log --oneline "${PREV_TAG}..HEAD" --no-merges)"
-          else
-            echo "First release -- showing all commits"
-            COMMITS="$(git log --oneline --no-merges)"
+          NOTES="$(awk -v head="## ${TAG#v} " 'index($0, head) == 1 {p=1; next} /^## /{p=0} p' CHANGELOG.md)"
+          if [ -z "$NOTES" ]; then
+            echo "::warning::CHANGELOG.md has no entry for ${TAG#v} -- listing commits instead"
+            # The tag being released already exists, so look for the one before it.
+            PREV_TAG="$(git tag --sort=-version:refname | grep -vx "$TAG" | head -1 || true)"
+            NOTES="$(git log --format='- %s' "${PREV_TAG:+${PREV_TAG}..}HEAD" --no-merges)"
           fi
           {
+            echo "## What's changed"
+            echo ""
+            echo "${NOTES}"
+            echo ""
             echo "## Install"
             echo ""
             echo "**Download a pre-built binary** (no Go or C compiler needed):"
@@ -119,12 +122,6 @@ jobs:
             echo '```bash'
             echo "git clone https://github.com/TrNgTien/vfs.git && cd vfs"
             echo "go install ./cmd/vfs"
-            echo '```'
-            echo ""
-            echo "## What's changed"
-            echo ""
-            echo '```'
-            echo "${COMMITS}"
             echo '```'
             echo ""
             echo "## Verify checksums"

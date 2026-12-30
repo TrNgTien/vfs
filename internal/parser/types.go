@@ -19,6 +19,24 @@ type FileResult struct {
 	RawLines int
 }
 
+// Exported drops SearchOnly symbols, and files left without any symbol.
+func Exported(results []FileResult) []FileResult {
+	var out []FileResult
+	for _, r := range results {
+		var sigs []sig.Sig
+		for _, s := range r.Sigs {
+			if !s.SearchOnly {
+				sigs = append(sigs, s)
+			}
+		}
+		if len(sigs) > 0 {
+			r.Sigs = sigs
+			out = append(out, r)
+		}
+	}
+	return out
+}
+
 func ComputeStats(results []FileResult) Stats {
 	var st Stats
 	st.FilesMatched = len(results)

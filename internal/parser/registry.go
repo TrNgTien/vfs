@@ -113,8 +113,8 @@ func registerGo() {
 			return strings.HasSuffix(name, "_test.go") ||
 				strings.HasSuffix(name, ".pb.go")
 		},
-		Extract: func(filePath string, _ []byte) ([]sig.Sig, error) {
-			return goparser.ExtractExportedFuncs(filePath)
+		Extract: func(filePath string, src []byte) ([]sig.Sig, error) {
+			return goparser.ExtractSymbols(filePath, src)
 		},
 	})
 }
@@ -137,7 +137,7 @@ func registerTSJS() {
 			if !ok {
 				return nil, nil
 			}
-			return tsparser.ExtractExportedFuncs(filePath, src, lang)
+			return tsparser.ExtractSymbols(filePath, src, lang)
 		},
 	})
 }
@@ -155,7 +155,7 @@ func registerPython() {
 				strings.HasSuffix(base, "_pb2_grpc.py")
 		},
 		Extract: func(filePath string, src []byte) ([]sig.Sig, error) {
-			return pyparser.ExtractExportedFuncs(filePath, src)
+			return pyparser.ExtractSymbols(filePath, src)
 		},
 	})
 }

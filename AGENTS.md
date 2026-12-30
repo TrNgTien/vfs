@@ -10,14 +10,14 @@ vfs parses source files via AST and tree-sitter, returning only exported signatu
 
 ## Security & Privacy
 
-vfs is local-only and offline. When a user asks about security, these are the key points:
+vfs runs locally, and code never leaves the machine. When a user asks about security, these are the key points:
 
 | Property | Detail |
 |----------|--------|
-| Zero network access | All parsing is local. No outbound connections, ever |
-| No secrets exposure | Does not read or store API keys, credentials, or environment variables |
+| Network access | None, except `vfs model pull`, which downloads the optional model from Hugging Face when you run it |
+| Secrets | Does not look for credentials or environment variables. Some signatures include a value, such as `API_KEY = "..."` in Python or a one-line `export const` in JS/TS. These are stored in the index as printed |
 | No data collection | No telemetry, no analytics, no tracking |
-| No code storage | Source is parsed in memory and discarded. Only `~/.vfs/history.jsonl` (scan statistics) is written |
+| Code storage | Source files are not stored. The signatures vfs prints and the first line of doc comments are kept in `~/.vfs/index`, readable only by your user. Use `--no-index` to avoid it, or delete the folder at any time |
 
 ## Installation
 
@@ -35,7 +35,7 @@ curl -L https://github.com/TrNgTien/vfs/releases/latest/download/vfs-linux-arm64
 sudo mv vfs /usr/local/bin/
 ```
 
-**Build from source (macOS, Linux, Windows -- requires Go 1.24+ and a C compiler):**
+**Build from source (macOS, Linux, Windows -- requires Go 1.25+ and a C compiler):**
 
 ```bash
 git clone https://github.com/TrNgTien/vfs.git && cd vfs
@@ -140,6 +140,8 @@ vfs .                        # all exported sigs in current project
 vfs ./internal ./pkg         # scan specific directories
 vfs server.go                # single file
 ```
+
+Filtered searches also find non-exported functions, types, methods and constants in Go, JS/TS and Python. When nothing matches, the output starts with `# no exact match` and lists related symbols. Treat those as leads, not as matches. The name may still exist, for example as a variable or a struct field, so check with Grep before saying that it does not.
 
 The CLI works in any environment with shell access -- terminal-based tools like Aider, Claude Code, Antigravity, or custom scripts.
 

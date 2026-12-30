@@ -25,6 +25,7 @@ func init() {
 	serveCmd.Flags().StringVar(&serveMCPAddr, "mcp", "", "MCP HTTP listen address (e.g. :8080)")
 	serveCmd.Flags().StringVar(&serveMCPPort, "port", "", "MCP HTTP port (shorthand for --mcp :PORT)")
 	serveCmd.Flags().StringVar(&serveDashboardPort, "dashboard-port", "3000", "dashboard listen port")
+	addNoIndexFlag(serveCmd)
 }
 
 func resolveMCPAddr(addrFlag, portFlag string) string {

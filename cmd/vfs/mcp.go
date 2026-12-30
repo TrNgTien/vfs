@@ -29,6 +29,7 @@ var mcpCmd = &cobra.Command{
 
 func init() {
 	mcpCmd.Flags().StringVar(&mcpHTTPAddr, "http", "", "HTTP listen address (e.g. :8080); omit for stdio")
+	addNoIndexFlag(mcpCmd)
 }
 
 func newMCPServer() *mcp.Server {
@@ -39,7 +40,7 @@ func newMCPServer() *mcp.Server {
 	srv.AddTool(
 		&mcp.Tool{
 			Name:        "search",
-			Description: "PREFERRED over Grep/Read for code discovery. Find function definitions, method signatures, class names, and type declarations by pattern. Parses source via AST and returns compact signatures with file paths and line numbers -- use this BEFORE Grep or Read when looking for where code is defined. Saves 60-70% tokens vs grep. Supports Go, JS, TS, Python, Rust, Java, C#, Dart, HCL, Dockerfile, Protobuf, SQL, YAML.",
+			Description: "PREFERRED over Grep/Read for code discovery. Find function definitions, method signatures, class names, and type declarations by pattern. Parses source via AST and returns compact signatures with file paths and line numbers -- use this BEFORE Grep or Read when looking for where code is defined. Saves 60-70% tokens vs grep. If nothing matches, returns related symbols under a \"# no exact match\" heading. Supports Go, JS, TS, Python, Rust, Java, C#, Dart, HCL, Dockerfile, Protobuf, SQL, YAML.",
 			InputSchema: json.RawMessage(`{"type":"object","properties":{"paths":{"type":"array","items":{"type":"string"},"description":"File or directory paths to scan (e.g. [\".\"] for whole project, [\"./src\"] for a subdirectory)"},"pattern":{"type":"string","description":"Case-insensitive substring filter for function/class/type names (e.g. \"HandleLogin\", \"auth\", \"User\")"}},"required":["paths","pattern"]}`),
 		},
 		handleSearch,
@@ -87,23 +88,27 @@ type searchArgs struct {
 	Pattern string   `json:"pattern"`
 }
 
-func scanPaths(paths []string) ([]parser.FileResult, error) {
-	var allResults []parser.FileResult
+// scanPaths returns the symbols of paths, and the directories among them that
+// suggestLines can be used on.
+func scanPaths(paths []string) (allResults []parser.FileResult, suggestDirs []string, err error) {
 	for _, p := range paths {
 		info, err := os.Stat(p)
 		if err != nil {
-			return nil, fmt.Errorf("cannot access %s: %w", p, err)
+			return nil, nil, fmt.Errorf("cannot access %s: %w", p, err)
 		}
 		if info.IsDir() {
-			results, err := parser.ExtractFromDirDetailed(p)
+			results, canSuggest, err := scanDir(p)
 			if err != nil {
-				return nil, err
+				return nil, nil, err
+			}
+			if canSuggest {
+				suggestDirs = append(suggestDirs, p)
 			}
 			allResults = append(allResults, results...)
 		} else {
 			sigs, err := parser.ExtractFromFile(p)
 			if err != nil {
-				return nil, err
+				return nil, nil, err
 			}
 			if len(sigs) > 0 {
 				raw, _ := os.ReadFile(p)
@@ -116,7 +121,7 @@ func scanPaths(paths []string) ([]parser.FileResult, error) {
 			}
 		}
 	}
-	return allResults, nil
+	return allResults, suggestDirs, nil
 }
 
 func textResult(text string) *mcp.CallToolResult {
@@ -139,13 +144,13 @@ func handleExtract(_ context.Context, req *mcp.CallToolRequest) (*mcp.CallToolRe
 	}
 
 	start := time.Now()
-	results, err := scanPaths(args.Paths)
+	results, _, err := scanPaths(args.Paths)
 	if err != nil {
 		return errorResult(err.Error()), nil
 	}
 
-	lines := formatSigLines(results)
-	recordInvocation(args.Paths, results, lines, time.Since(start))
+	lines := searchLines(results, "")
+	recordInvocationWithFilter(args.Paths, parser.Exported(results), lines, time.Since(start), "")
 	return textResult(strings.Join(lines, "\n")), nil
 }
 
@@ -156,15 +161,17 @@ func handleSearch(_ context.Context, req *mcp.CallToolRequest) (*mcp.CallToolRes
 	}
 
 	start := time.Now()
-	results, err := scanPaths(args.Paths)
+	results, suggestDirs, err := scanPaths(args.Paths)
 	if err != nil {
 		return errorResult(err.Error()), nil
 	}
 
-	lines := formatSigLines(results)
-	filtered := filterSigLines(lines, args.Pattern)
-	recordInvocationWithFilter(args.Paths, results, filtered, time.Since(start), args.Pattern)
-	return textResult(strings.Join(filtered, "\n")), nil
+	lines := searchLines(results, args.Pattern)
+	recordInvocationWithFilter(args.Paths, parser.Exported(results), lines, time.Since(start), args.Pattern)
+	if len(lines) == 0 && args.Pattern != "" {
+		lines = suggestLines(suggestDirs, args.Pattern)
+	}
+	return textResult(strings.Join(lines, "\n")), nil
 }
 
 func handleListLanguages(_ context.Context, req *mcp.CallToolRequest) (*mcp.CallToolResult, error) {

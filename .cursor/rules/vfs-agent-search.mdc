@@ -67,6 +67,16 @@ vfs .                             # all exported sigs in current project
 vfs ./internal ./pkg              # scan specific directories
 ```
 
+### No exact match
+
+Searches also find non-exported functions, types and methods in Go, JS/TS and Python, and constants (in JS/TS and Python only `UPPER_CASE` ones).
+
+When nothing matches, the output starts with `# no exact match for "..."` and lists up to 10 related symbols, best first. These are leads, not matches:
+
+- Do not report a related symbol as if it were the one you searched for.
+- The name may still exist. vfs does not list non-exported variables, struct fields, local variables, nested classes, classes assigned to a variable, or non-exported symbols in other languages. Check with Grep before saying that something does not exist.
+- Read a related symbol before relying on it, or search again with its name.
+
 ## Step 3: Read with Sufficient Depth (Anti-Hallucination)
 
 > **NEVER assume you understand a function's behavior from its signature alone.**
