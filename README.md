@@ -187,7 +187,8 @@ vfs mcp                     # stdio transport (default, editor integration)
 vfs mcp --http :8080        # HTTP transport (Docker / remote)
 vfs serve                   # MCP + dashboard, foreground
 vfs serve --port 9090 --dashboard-port 4000   # custom ports
-vfs up                      # Same, detached (background)
+vfs serve -d                # Same, detached: keeps running after the terminal closes
+vfs up                      # Short for vfs serve -d
 vfs status                  # Is it running? show endpoints
 vfs down                    # Stop the detached server
 vfs dashboard               # Dashboard UI only

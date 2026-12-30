@@ -13,11 +13,12 @@ var (
 	serveMCPAddr       string
 	serveMCPPort       string
 	serveDashboardPort string
+	serveDetach        bool
 )
 
 var serveCmd = &cobra.Command{
 	Use:   "serve",
-	Short: "Run MCP server + dashboard (foreground)",
+	Short: "Run MCP server + dashboard (foreground, or background with --detach)",
 	RunE:  runServe,
 }
 
@@ -25,6 +26,7 @@ func init() {
 	serveCmd.Flags().StringVar(&serveMCPAddr, "mcp", "", "MCP HTTP listen address (e.g. :8080)")
 	serveCmd.Flags().StringVar(&serveMCPPort, "port", "", "MCP HTTP port (shorthand for --mcp :PORT)")
 	serveCmd.Flags().StringVar(&serveDashboardPort, "dashboard-port", "3000", "dashboard listen port")
+	serveCmd.Flags().BoolVarP(&serveDetach, "detach", "d", false, "run in the background, in its own session (same as vfs up)")
 	addNoIndexFlag(serveCmd)
 }
 
@@ -40,6 +42,9 @@ func resolveMCPAddr(addrFlag, portFlag string) string {
 
 func runServe(cmd *cobra.Command, args []string) error {
 	mcpAddr := resolveMCPAddr(serveMCPAddr, serveMCPPort)
+	if serveDetach {
+		return startDetached(mcpAddr, serveDashboardPort)
+	}
 
 	srv := newMCPServer()
 	handler := mcp.NewStreamableHTTPHandler(func(_ *http.Request) *mcp.Server { return srv }, nil)

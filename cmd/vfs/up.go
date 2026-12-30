@@ -68,11 +68,24 @@ func writeState(s *serverState) error {
 func removeState() { os.Remove(stateFile()) }
 
 func runUp(cmd *cobra.Command, args []string) error {
-	mcpAddr := resolveMCPAddr(upMCPAddr, upMCPPort)
+	return startDetached(resolveMCPAddr(upMCPAddr, upMCPPort), upDashboardPort)
+}
 
+// detachedArgs returns the arguments of the background process: a foreground
+// serve, so it must not include --detach.
+func detachedArgs(mcpAddr, dashboardPort string) []string {
+	args := []string{"serve", "--mcp", mcpAddr, "--dashboard-port", dashboardPort}
+	if noIndex {
+		args = append(args, "--no-index")
+	}
+	return args
+}
+
+// startDetached runs the server in its own session, so it outlives the terminal.
+func startDetached(mcpAddr, dashboardPort string) error {
 	if st, err := readState(); err == nil && isRunning(st.PID) {
 		portChanged := st.MCPAddr != mcpAddr
-		dashChanged := st.DashboardPort != upDashboardPort
+		dashChanged := st.DashboardPort != dashboardPort
 
 		fmt.Printf("vfs v%s is already running (pid %d)\n", version, st.PID)
 		fmt.Printf("  MCP:       http://localhost%s/mcp\n", st.MCPAddr)
@@ -81,7 +94,7 @@ func runUp(cmd *cobra.Command, args []string) error {
 		if portChanged || dashChanged {
 			fmt.Println()
 			fmt.Println("Port change requested but server is already running.")
-			fmt.Println("Run 'vfs down' first, then 'vfs up' with the new port.")
+			fmt.Println("Run 'vfs down' first, then start it again with the new port.")
 		}
 		return nil
 	}
@@ -100,7 +113,7 @@ func runUp(cmd *cobra.Command, args []string) error {
 		return fmt.Errorf("finding executable: %w", err)
 	}
 
-	child := exec.Command(exe, "serve", "--mcp", mcpAddr, "--dashboard-port", upDashboardPort)
+	child := exec.Command(exe, detachedArgs(mcpAddr, dashboardPort)...)
 	child.Stdout = logF
 	child.Stderr = logF
 	setSysProcAttr(child)
@@ -114,7 +127,7 @@ func runUp(cmd *cobra.Command, args []string) error {
 	st := &serverState{
 		PID:           child.Process.Pid,
 		MCPAddr:       mcpAddr,
-		DashboardPort: upDashboardPort,
+		DashboardPort: dashboardPort,
 	}
 	if err := writeState(st); err != nil {
 		return fmt.Errorf("writing state file: %w", err)
@@ -122,7 +135,7 @@ func runUp(cmd *cobra.Command, args []string) error {
 
 	fmt.Printf("vfs v%s started (pid %d)\n", version, child.Process.Pid)
 	fmt.Printf("  MCP:       http://localhost%s/mcp\n", mcpAddr)
-	fmt.Printf("  dashboard: http://localhost:%s\n", upDashboardPort)
+	fmt.Printf("  dashboard: http://localhost:%s\n", dashboardPort)
 	fmt.Printf("  log:       %s\n", logFile())
 	fmt.Printf("  stop:      vfs down\n")
 

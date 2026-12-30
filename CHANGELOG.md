@@ -2,6 +2,12 @@
 
 What changed in each version of vfs, newest first. Older versions are listed on the [releases page](https://github.com/TrNgTien/vfs/releases).
 
+## 1.4.0 - 2026-12-30
+
+### Added
+
+- `vfs serve --detach` (`-d`) runs the server in the background, in its own session, so it keeps running after the terminal closes. It does the same as `vfs up`, and also accepts `--no-index`.
+
 ## 1.3.0 - 2026-12-30
 
 vfs now remembers your code between searches, and suggests related symbols when nothing matches.
