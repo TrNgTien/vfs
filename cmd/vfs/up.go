@@ -6,6 +6,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"time"
 
 	"github.com/spf13/cobra"
 )
@@ -81,6 +82,25 @@ func detachedArgs(mcpAddr, dashboardPort string) []string {
 	return args
 }
 
+// startupGrace is how long the server must stay up to count as started. A port
+// that is already in use stops it within milliseconds.
+const startupGrace = 500 * time.Millisecond
+
+// stayedUp reports whether a started process is still running after startupGrace.
+func stayedUp(child *exec.Cmd) bool {
+	exited := make(chan struct{})
+	go func() {
+		_ = child.Wait()
+		close(exited)
+	}()
+	select {
+	case <-exited:
+		return false
+	case <-time.After(startupGrace):
+		return true
+	}
+}
+
 // startDetached runs the server in its own session, so it outlives the terminal.
 func startDetached(mcpAddr, dashboardPort string) error {
 	if st, err := readState(); err == nil && isRunning(st.PID) {
@@ -123,6 +143,10 @@ func startDetached(mcpAddr, dashboardPort string) error {
 		return fmt.Errorf("starting server: %w", err)
 	}
 	logF.Close()
+
+	if !stayedUp(child) {
+		return fmt.Errorf("server stopped right after starting (is %s or :%s already in use?), see %s", mcpAddr, dashboardPort, logFile())
+	}
 
 	st := &serverState{
 		PID:           child.Process.Pid,
