@@ -2,7 +2,7 @@
 
 What changed in each version of vfs, newest first. Older versions are listed on the [releases page](https://github.com/TrNgTien/vfs/releases).
 
-## Unreleased
+## 1.4.2 - 2026-12-30
 
 ### Fixed
 
