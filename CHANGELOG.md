@@ -2,6 +2,12 @@
 
 What changed in each version of vfs, newest first. Older versions are listed on the [releases page](https://github.com/TrNgTien/vfs/releases).
 
+## 1.4.1 - 2026-12-30
+
+### Fixed
+
+- `vfs up` and `vfs serve --detach` now report an error and exit with a non-zero code when the server cannot start, for example because a port is already in use. Before, they printed "started". The check makes a successful start take half a second longer.
+
 ## 1.4.0 - 2026-12-30
 
 ### Added
